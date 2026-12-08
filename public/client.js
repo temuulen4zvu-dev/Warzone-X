@@ -2,32 +2,32 @@ const socket = io();
 const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || ('ontouchstart' in window && window.innerWidth < 1024);
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0xd97706); // Mirage нарлаг тэнгэр
-scene.fog = new THREE.Fog(0xfde68a, 24, 78);
+scene.background = new THREE.Color(0x60a5fa);
+scene.fog = new THREE.Fog(0xfde68a, 28, 88);
 
-const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 120);
+const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 130);
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
 document.body.appendChild(renderer.domElement);
 
-scene.add(new THREE.AmbientLight(0xfffbeb, 0.7));
+scene.add(new THREE.AmbientLight(0xfffbeb, 0.72));
 const dirLight = new THREE.DirectionalLight(0xffffff, 0.9);
-dirLight.position.set(22, 38, 18);
+dirLight.position.set(25, 42, 20);
 dirLight.castShadow = true;
 scene.add(dirLight);
 
-// Mirage элсэн чулуун шал
+// Sandstone элсэн чулуун шал
 const ground = new THREE.Mesh(
-  new THREE.PlaneGeometry(56, 56),
+  new THREE.PlaneGeometry(60, 60),
   new THREE.MeshStandardMaterial({ color: 0xd6b88d, roughness: 0.9 })
 );
 ground.rotation.x = -Math.PI / 2;
 ground.receiveShadow = true;
 scene.add(ground);
-scene.add(new THREE.GridHelper(56, 28, 0xb49468, 0xc7a87c));
+scene.add(new THREE.GridHelper(60, 30, 0xb49468, 0xc7a87c));
 
-// ---------------- 1. 3D AKR-47 БУУ ----------------
+// 1. 3D AKR-47 БУУ
 function createAKRModel() {
   const akr = new THREE.Group();
   const metalDark = new THREE.MeshStandardMaterial({ color: 0x18181b, metalness: 0.7, roughness: 0.3 });
@@ -60,7 +60,7 @@ function createAKRModel() {
   return akr;
 }
 
-// ---------------- 2. CS2 BUTTERFLY KNIFE ----------------
+// 2. CS2 BUTTERFLY KNIFE
 function createButterflyKnifeModel() {
   const knifeRoot = new THREE.Group();
   const bladeMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.9, roughness: 0.15 });
@@ -94,7 +94,7 @@ firstPersonKnife.visible = false;
 camera.add(firstPersonKnife);
 scene.add(camera);
 
-// ---------------- 3. 3D C4 BOMB MODEL ----------------
+// 3. 3D C4 BOMB MODEL
 function createC4BombMesh() {
   const c4 = new THREE.Group();
   const body = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.14, 0.32), new THREE.MeshStandardMaterial({ color: 0x3f6212 }));
@@ -111,7 +111,7 @@ const plantedC4Mesh = createC4BombMesh();
 plantedC4Mesh.visible = false;
 scene.add(plantedC4Mesh);
 
-// ---------------- 4. CS2 ХҮНИЙ ДҮР ----------------
+// 4. CS2 ХҮНИЙ ДҮР
 function createCS2Character(team) {
   const charGroup = new THREE.Group();
   const teamColor = team === 'blue' ? 0x2563eb : 0xdc2626;
@@ -155,7 +155,7 @@ function createCS2Character(team) {
   return charGroup;
 }
 
-// ---------------- БОДИТ ДУУНЫ СИСТЕМ ----------------
+// БОДИТ ДУУНЫ СИСТЕМ
 const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
 function createNoiseBuffer(duration) {
   const bufferSize = Math.floor(audioCtx.sampleRate * duration);
@@ -236,7 +236,7 @@ function playSound(type, volumeScale = 1.0) {
   }
 }
 
-// ---------------- LOBBY, PARTY & CUSTOM ROOM UI ----------------
+// LOBBY, PARTY & CUSTOM ROOM UI
 let pendingPartyInvite = null, isCustomHost = false;
 function showLobbyToast(msg) {
   const el = document.getElementById('lobby-toast');
@@ -316,7 +316,7 @@ socket.on('customRoomUpdated', ({ code, hostId, lobbyPlayers }) => {
   document.getElementById('btn-start-custom').classList.toggle('hidden', !isCustomHost);
 });
 
-// ---------------- STANDOFF 2 ТОХИРГОО БА HUD ----------------
+// STANDOFF 2 ТОХИРГОО БА HUD
 const DEFAULT_HUD_LAYOUT = {
   joystick: { left: 40, bottom: 35, scale: 1.0 },
   fireLeft: { left: 45, top: 65, scale: 1.0 },
@@ -445,7 +445,7 @@ document.querySelectorAll('.hud-item').forEach(el => {
 });
 applyHudLayout();
 
-// ---------------- TOUCH CONTROLS & BOMB HOLD ----------------
+// TOUCH CONTROLS & BOMB HOLD
 let joyVec = { x: 0, y: 0 }, joyTouchId = null;
 const joyBase = document.getElementById('ctrl-joystick'), joyStick = document.getElementById('joystick-stick');
 joyBase.addEventListener('touchstart', (e) => { if (!isHudEditing) { e.preventDefault(); joyTouchId = e.changedTouches[0].identifier; } }, { passive: false });
@@ -512,8 +512,8 @@ bindTouchButton('ctrl-switch', () => { if (isPlaying) switchWeapon(myState.weapo
 bindTouchButton('ctrl-inspect', () => { if (isPlaying && myState.weapon === 'knife') triggerButterflyAnim('inspect'); });
 bindTouchButton('ctrl-bomb', () => { isHoldingBombAction = true; }, () => { isHoldingBombAction = false; bombHoldProgress = 0; });
 
-// ---------------- MIRAGE 3D WORLD & BOMB STATE ----------------
-let obstacleMeshes = [], obstaclesData = [], bombSitesData = [], arenaHalf = 28;
+// SANDSTONE 3D WORLD & BOMB STATE
+let obstacleMeshes = [], obstaclesData = [], bombSitesData = [], arenaHalf = 30;
 let remoteMeshes = {}, tracers = [];
 let bombState = { planted: false, site: null, x: 0, z: 0, timeLeft: 35, carrierId: null };
 let isHoldingBombAction = false;
@@ -546,45 +546,89 @@ function createSiteLabelSprite(text) {
   return sprite;
 }
 
+function createWallLetterSprite(letter) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 128; canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#b91c1c';
+  ctx.font = 'bold 96px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(letter, 64, 68);
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(canvas) }));
+  sprite.scale.set(2.2, 2.2, 1);
+  return sprite;
+}
+
 function build3DWorld(obstacles, bombSites, halfSize, players) {
   obstacleMeshes.forEach(m => scene.remove(m));
   obstacleMeshes = []; obstaclesData = obstacles; bombSitesData = bombSites || []; arenaHalf = halfSize;
 
-  const wallMat = new THREE.MeshStandardMaterial({ color: 0xc29b61, roughness: 0.85 });
+  const wallMat = new THREE.MeshStandardMaterial({ color: 0xd4a359, roughness: 0.85 });
   [
-    { x: 0, z: -halfSize - 0.5, w: halfSize * 2 + 2, d: 1, h: 4.5 },
-    { x: 0, z: halfSize + 0.5, w: halfSize * 2 + 2, d: 1, h: 4.5 },
-    { x: -halfSize - 0.5, z: 0, w: 1, d: halfSize * 2, h: 4.5 },
-    { x: halfSize + 0.5, z: 0, w: 1, d: halfSize * 2, h: 4.5 }
+    { x: 0, z: -halfSize - 0.5, w: halfSize * 2 + 2, d: 1, h: 5 },
+    { x: 0, z: halfSize + 0.5, w: halfSize * 2 + 2, d: 1, h: 5 },
+    { x: -halfSize - 0.5, z: 0, w: 1, d: halfSize * 2, h: 5 },
+    { x: halfSize + 0.5, z: 0, w: 1, d: halfSize * 2, h: 5 }
   ].forEach(b => {
     const m = new THREE.Mesh(new THREE.BoxGeometry(b.w, b.h, b.d), wallMat);
     m.position.set(b.x, b.h / 2, b.z);
     scene.add(m); obstacleMeshes.push(m);
   });
 
-  obstacles.forEach(ob => {
-    let color = 0xd4a359;
-    if (ob.type === 'crate') color = 0xb45309;
-    else if (ob.type === 'van') color = 0x475569;
-    else if (ob.type === 'pillar') color = 0x92400e;
+  const woodMat = new THREE.MeshStandardMaterial({ color: 0xa16207, roughness: 0.75 });
+  const barrelMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.6, roughness: 0.4 });
+  const ctStoneMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.8 });
+  const sandMat = new THREE.MeshStandardMaterial({ color: 0xd9a760, roughness: 0.85 });
 
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(ob.w, ob.h, ob.d), new THREE.MeshStandardMaterial({ color, roughness: 0.8 }));
+  obstacles.forEach(ob => {
+    let mesh;
+    if (ob.type === 'barrel') {
+      mesh = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, ob.h, 14), barrelMat);
+    } else if (ob.type === 'crate') {
+      mesh = new THREE.Mesh(new THREE.BoxGeometry(ob.w, ob.h, ob.d), woodMat);
+    } else if (ob.type === 'ctWall') {
+      mesh = new THREE.Mesh(new THREE.BoxGeometry(ob.w, ob.h, ob.d), ctStoneMat);
+    } else {
+      mesh = new THREE.Mesh(new THREE.BoxGeometry(ob.w, ob.h, ob.d), sandMat);
+    }
     mesh.position.set(ob.x, ob.h / 2, ob.z);
     mesh.castShadow = true; mesh.receiveShadow = true;
     scene.add(mesh); obstacleMeshes.push(mesh);
   });
 
+  const letterA = createWallLetterSprite('A');
+  letterA.position.set(28.8, 2.2, -20.5);
+  scene.add(letterA); obstacleMeshes.push(letterA);
+
+  const letterB = createWallLetterSprite('B');
+  letterB.position.set(-28.8, 2.2, -19.5);
+  scene.add(letterB); obstacleMeshes.push(letterB);
+
+  const leafMat = new THREE.MeshStandardMaterial({ color: 0x15803d });
+  const trunkMat = new THREE.MeshStandardMaterial({ color: 0x78350f });
+  [
+    { x: 26, z: -26 }, { x: -26, z: -26 }, { x: 10, z: 26 }, { x: -10, z: 26 }
+  ].forEach(pos => {
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.3, 3.8, 8), trunkMat);
+    trunk.position.set(pos.x, 1.9, pos.z);
+    const crown = new THREE.Mesh(new THREE.DodecahedronGeometry(1.5, 1), leafMat);
+    crown.position.set(pos.x, 4.1, pos.z);
+    scene.add(trunk, crown);
+    obstacleMeshes.push(trunk, crown);
+  });
+
   bombSitesData.forEach(site => {
     const zoneRing = new THREE.Mesh(
       new THREE.RingGeometry(site.radius - 0.25, site.radius, 32),
-      new THREE.MeshBasicMaterial({ color: 0xef4444, side: THREE.DoubleSide })
+      new THREE.MeshBasicMaterial({ color: 0xdc2626, side: THREE.DoubleSide })
     );
     zoneRing.rotation.x = -Math.PI / 2;
     zoneRing.position.set(site.x, 0.03, site.z);
     scene.add(zoneRing); obstacleMeshes.push(zoneRing);
 
     const label = createSiteLabelSprite(`SITE ${site.name}`);
-    label.position.set(site.x, 3.2, site.z);
+    label.position.set(site.x, 3.4, site.z);
     scene.add(label); obstacleMeshes.push(label);
   });
 
@@ -612,7 +656,7 @@ function updateRoleBanner() {
   } else if (myState.team === 'red') {
     banner.textContent = myState.hasBomb
       ? '💣 ТАНД C4 БАЙНА! A ЭСВЭЛ B САЙТ ДЭЭР ОЧИЖ ТАВЬ!'
-      : '🔴 T-SIDE: БАГИЙНХАНТАЙГАА A / B САЙТ РУУ ДАВШ!';
+      : '🔴 TR-SIDE: БАГИЙНХАНТАЙГАА A / B САЙТ РУУ ДАВШ!';
     banner.style.borderColor = '#ef4444';
   } else {
     banner.textContent = '🔵 CT-SIDE: A БОЛОН B САЙТЫГ ХАМГААЛ!';
@@ -728,7 +772,7 @@ function handlePrimaryActionDown() {
   }
 }
 
-// ---------------- SOCKET EVENTS ----------------
+// SOCKET EVENTS
 socket.on('ammoUpdated', ({ ammo, reserveAmmo }) => { myState.ammo = ammo; myState.reserveAmmo = reserveAmmo; updateAmmoDisplay(); });
 
 socket.on('hitIndicator', ({ shooterId, damage, isHeadshot, isKnife }) => {
@@ -750,7 +794,7 @@ socket.on('hitIndicator', ({ shooterId, damage, isHeadshot, isKnife }) => {
 socket.on('gameStart', (data) => {
   try {
     const { obstacles, bombSites, arenaHalf, players, scores, bomb, round } = data;
-    build3DWorld(obstacles || [], bombSites || [], arenaHalf || 28, players || {});
+    build3DWorld(obstacles || [], bombSites || [], arenaHalf || 30, players || {});
     applySpawnPositions(players || {}, scores || { blue: 0, red: 0 }, bomb, round || 1);
   } catch (err) {
     console.error('GameStart error:', err);
@@ -880,7 +924,7 @@ socket.on('opponentDisconnected', () => {
   document.getElementById('modal-disconnect').classList.remove('hidden');
 });
 
-// ---------------- КОМПЬЮТЕР INPUT ----------------
+// КОМПЬЮТЕР INPUT
 const lockPrompt = document.getElementById('lock-prompt');
 lockPrompt.addEventListener('click', () => { if (!isMobile) renderer.domElement.requestPointerLock(); });
 document.addEventListener('pointerlockchange', () => {

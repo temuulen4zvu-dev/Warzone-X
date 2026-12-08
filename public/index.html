@@ -6,7 +6,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <link rel="manifest" href="manifest.json">
-  <title>Warzone-X | CS2 Mirage Bomb Defuse</title>
+  <title>Warzone-X | Standoff 2 Sandstone Bomb Defuse</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -21,7 +21,7 @@
             <div class="id-tag">ID: <b id="my-player-code">----</b></div>
           </div>
         </div>
-        <div class="game-logo">WARZONE-X <span style="font-size:0.75rem; color:#fde047;">MIRAGE</span></div>
+        <div class="game-logo">WARZONE-X <span style="font-size:0.75rem; color:#fde047;">SANDSTONE</span></div>
       </div>
 
       <div class="lobby-main">
@@ -36,7 +36,7 @@
         </div>
 
         <div class="lobby-panel mode-panel">
-          <h3>💣 BOMB DEFUSE — DE_MIRAGE</h3>
+          <h3>💣 BOMB DEFUSE — SANDSTONE</h3>
           <div id="matchmaking-box">
             <button id="btn-play-match" class="btn play-big-btn">▶️ PLAY (1v1 / 2v2)</button>
             <button id="btn-cancel-match" class="btn danger play-big-btn hidden">⏳ ХАЙЖ БАЙНА... (ЦУЦЛАХ)</button>
@@ -69,7 +69,7 @@
   <!-- 2. CUSTOM ROOM -->
   <div id="screen-wait" class="ui-screen">
     <div class="card" style="max-width: 520px;">
-      <h2>🏠 CUSTOM ROOM — DE_MIRAGE</h2>
+      <h2>🏠 CUSTOM ROOM — SANDSTONE</h2>
       <div class="room-code-box">
         Өрөөний код: <span id="display-room-code">----</span>
       </div>
@@ -79,7 +79,7 @@
           <div id="custom-blue-list"></div>
         </div>
         <div class="team-col red-col">
-          <h4>🔴 T (PLANT BOMB / ТАВИХ)</h4>
+          <h4>🔴 TR (PLANT BOMB / ТАВИХ)</h4>
           <div id="custom-red-list"></div>
         </div>
       </div>
@@ -95,19 +95,16 @@
     <div class="top-bar">
       <div class="score-panel blue">🔵 CT <span id="kills-blue">0</span></div>
       <div class="score-panel round-panel" id="top-center-status">РАУНД <span id="round-num">1</span> / 5</div>
-      <div class="score-panel red">🔴 T <span id="kills-red">0</span></div>
+      <div class="score-panel red">🔴 TR <span id="kills-red">0</span></div>
     </div>
 
-    <!-- Багийн зорилго ба C4 төлөв -->
     <div id="role-banner" class="role-badge">🔵 CT: A / B САЙТЫГ ХАМГААЛ!</div>
 
-    <!-- Бомб тавих / Defuse хийх явцын мөр (Progress Bar) -->
     <div id="bomb-action-box" class="hidden">
       <div id="bomb-action-label">💣 C4 ТАВЬЖ БАЙНА...</div>
       <div class="bomb-track"><div id="bomb-progress-fill" style="width: 0%;"></div></div>
     </div>
 
-    <!-- Ойрхон ирэхэд гарах заавар -->
     <div id="context-hint" class="hidden"></div>
 
     <button id="btn-open-settings" class="settings-gear-btn">⚙️</button>
@@ -119,7 +116,6 @@
 
     <div id="touch-look-zone"></div>
 
-    <!-- STANDOFF 2 УДИРДЛАГЫН ТОВЧЛУУДУУД -->
     <div id="hud-controls-layer">
       <div id="ctrl-joystick" class="hud-item joystick-base" data-id="joystick">
         <div id="joystick-stick" class="joystick-knob"></div>
@@ -132,7 +128,6 @@
       <div id="ctrl-reload" class="hud-item action-btn" data-id="reload">🔄</div>
       <div id="ctrl-switch" class="hud-item action-btn weapon-switch-btn" data-id="switch">🦋</div>
       <div id="ctrl-inspect" class="hud-item action-btn" data-id="inspect">👁️</div>
-      <!-- C4 Plant / Defuse товч -->
       <div id="ctrl-bomb" class="hud-item action-btn bomb-btn hidden" data-id="bomb">💣</div>
     </div>
 
@@ -147,7 +142,6 @@
       </div>
     </div>
 
-    <!-- STANDOFF 2 ТОХИРГОО -->
     <div id="settings-modal" class="lock-overlay hidden">
       <div class="settings-card">
         <h2>⚙️ ТОХИРГОО (STANDOFF 2)</h2>
@@ -174,7 +168,6 @@
       </div>
     </div>
 
-    <!-- HUD CUSTOMIZATION -->
     <div id="hud-editor-bar" class="hidden">
       <div class="editor-top-panel">
         <div class="editor-row">
@@ -192,7 +185,6 @@
       <div class="editor-hint">Товч дээр дараад чирж байрлалыг нь солино уу</div>
     </div>
 
-    <!-- Компьютер заавар -->
     <div id="lock-prompt" class="lock-overlay hidden">
       <div class="lock-box">
         <h2>Дэлгэц дээр дарж тоглоомоо удирдана уу</h2>
@@ -203,7 +195,6 @@
       </div>
     </div>
 
-    <!-- Раунд дуусах дэлгэц -->
     <div id="round-banner" class="lock-overlay hidden" style="pointer-events: none; background: rgba(15, 23, 42, 0.6);">
       <div class="lock-box" style="border-color: #38bdf8;">
         <h2 id="round-banner-title" style="color: #fde047; font-size: 1.5rem;">РАУНД 1 ДУУСЛАА!</h2>
@@ -211,7 +202,6 @@
       </div>
     </div>
 
-    <!-- Ялагч тодорсон дэлгэц -->
     <div id="gameover-overlay" class="lock-overlay hidden">
       <div class="lock-box">
         <h1 id="winner-title">🏆 ТАНАЙ БАГ ХОЖЛОО!</h1>

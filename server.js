@@ -9,41 +9,47 @@ const io = new Server(server);
 
 app.use(express.static(path.join(__dirname, 'public')));
 
-const ARENA_HALF = 28;
+const ARENA_HALF = 30;
 const PLAYER_RADIUS = 0.7;
 const WIN_SCORE = 5;
 const BOMB_TIMER_SEC = 35;
 
-// CS2 MIRAGE ЗАГВАРЫН СААД БА БАРИЛГУУД (A Site, B Site, Mid, Connector)
+// STANDOFF 2 — SANDSTONE MAP LAYOUT
 const OBSTACLES = [
-  // Mid & Window / Connector хуваах хананууд
-  { x: 0, z: 4, w: 6, d: 2.5, h: 3.4, type: 'sandWall' },
-  { x: 0, z: -7, w: 5, d: 2.5, h: 3.4, type: 'sandWall' },
-  { x: -7, z: -1, w: 2.5, d: 7, h: 3.4, type: 'sandWall' },
-  { x: 7, z: -1, w: 2.5, d: 7, h: 3.4, type: 'sandWall' },
+  // A LONG & A SITE (Баруун тал)
+  { x: 21, z: 4, w: 3.5, d: 18, h: 4.5, type: 'sandWall' },
+  { x: 14, z: -12, w: 6, d: 3.5, h: 4.5, type: 'sandWall' },
+  { x: 24, z: -16, w: 2.2, d: 2.2, h: 2.1, type: 'crate' },
+  { x: 21.8, z: -16, w: 2.0, d: 2.0, h: 1.4, type: 'crate' },
+  { x: 20.5, z: -16, w: 0.9, d: 0.9, h: 1.3, type: 'barrel' },
+  { x: 20.5, z: -14.8, w: 0.9, d: 0.9, h: 1.3, type: 'barrel' },
+  { x: 25.5, z: 2, w: 1.6, d: 1.6, h: 1.4, type: 'crate' },
 
-  // A Site (Баруун дээд хэсэг: x: 16, z: -15) - Triple Box & Firebox
-  { x: 16, z: -14, w: 2.4, d: 2.4, h: 2.4, type: 'crate' },
-  { x: 18.4, z: -14, w: 2.2, d: 2.2, h: 1.5, type: 'crate' },
-  { x: 21, z: -18, w: 2.2, d: 2.2, h: 2.0, type: 'crate' },
-  { x: 12, z: -18, w: 2.5, d: 4.5, h: 3.2, type: 'sandWall' }, // Ramp хаалт
+  // B LONG & B SITE (Зүүн тал)
+  { x: -21, z: 4, w: 3.5, d: 18, h: 4.5, type: 'sandWall' },
+  { x: -14, z: -12, w: 6, d: 3.5, h: 4.5, type: 'sandWall' },
+  { x: -24.5, z: -14, w: 2.2, d: 2.2, h: 2.1, type: 'crate' },
+  { x: -24.5, z: -16.3, w: 2.0, d: 2.0, h: 1.4, type: 'crate' },
+  { x: -18.5, z: -14.5, w: 0.9, d: 0.9, h: 1.3, type: 'barrel' },
+  { x: -26, z: -4, w: 0.9, d: 0.9, h: 1.3, type: 'barrel' },
 
-  // B Site (Зүүн дээд хэсэг: x: -16, z: -15) - Van & Pillars
-  { x: -17, z: -13, w: 4.2, d: 2.2, h: 2.1, type: 'van' },
-  { x: -14, z: -18, w: 2.2, d: 2.2, h: 3.5, type: 'pillar' },
-  { x: -20, z: -18, w: 2.2, d: 2.2, h: 1.6, type: 'crate' },
-  { x: -12, z: -11, w: 2.5, d: 4.5, h: 3.2, type: 'sandWall' }, // Apartments хаалт
+  // MID (Дунд хэсэг)
+  { x: -5.5, z: 2, w: 3.5, d: 12, h: 4.5, type: 'sandWall' },
+  { x: 5.5, z: 2, w: 3.5, d: 12, h: 4.5, type: 'sandWall' },
+  { x: 0, z: -6, w: 5.5, d: 2.5, h: 3.2, type: 'sandWall' },
+  { x: -2.6, z: 5, w: 1.5, d: 1.5, h: 1.3, type: 'crate' },
 
-  // T-Spawn & Mid хайрцагнууд
-  { x: -6, z: 14, w: 2.5, d: 2.5, h: 1.8, type: 'crate' },
-  { x: 6, z: 14, w: 2.5, d: 2.5, h: 1.8, type: 'crate' },
-  { x: 0, z: 19, w: 4, d: 2, h: 2.4, type: 'sandWall' }
+  // TR SPAWN & CT SPAWN
+  { x: -9, z: 20, w: 6, d: 3, h: 4.2, type: 'sandWall' },
+  { x: 9, z: 20, w: 6, d: 3, h: 4.2, type: 'sandWall' },
+  { x: 0, z: 16, w: 1.8, d: 1.8, h: 1.4, type: 'crate' },
+  { x: 0, z: -20, w: 7, d: 3, h: 4.2, type: 'ctWall' },
+  { x: -6, z: -22, w: 1.6, d: 1.6, h: 1.4, type: 'crate' }
 ];
 
-// A болон B Bomb Plant бүсүүд
 const BOMB_SITES = [
-  { name: 'A', x: 17.5, z: -16.5, radius: 3.6 },
-  { name: 'B', x: -17.5, z: -16.5, radius: 3.6 }
+  { name: 'A', x: 22.5, z: -20.5, radius: 3.6 },
+  { name: 'B', x: -21.5, z: -19.5, radius: 3.6 }
 ];
 
 const users = {};
@@ -72,13 +78,12 @@ function checkCollision(x, z, r) {
   return false;
 }
 
-// CT (Blue) нь A/B сайт руу ойр, T (Red) нь T-Spawn хэсэгт төрнө
 function getSpawnPoint(team, indexInTeam) {
   const offset = indexInTeam === 0 ? -2.2 : 2.2;
   if (team === 'blue') {
-    return { x: offset, y: 0, z: -22, yaw: 0 };
+    return { x: offset, y: 0, z: -25.5, yaw: 0 };
   } else {
-    return { x: offset, y: 0, z: 23, yaw: Math.PI };
+    return { x: offset, y: 0, z: 25.5, yaw: Math.PI };
   }
 }
 
@@ -119,7 +124,6 @@ function resetPlayersToSpawn(room) {
     if (p.team === 'red') redIds.push(pid);
   }
 
-  // Улаан багийн (Terrorist) нэг тоглогчид C4 бомб өгөх
   if (redIds.length > 0) {
     const carrier = redIds[0];
     room.players[carrier].hasBomb = true;
@@ -129,7 +133,7 @@ function resetPlayersToSpawn(room) {
 
 function traceShot(startX, startY, startZ, yaw, pitch, shooter, room) {
   const step = 0.25;
-  const maxDist = 70;
+  const maxDist = 75;
   const cosPitch = Math.cos(pitch);
   const dx = -Math.sin(yaw) * cosPitch * step;
   const dy = Math.sin(pitch) * step;
@@ -213,8 +217,7 @@ function checkEliminationRoundEnd(room, code) {
   if (!blueAlive) {
     finishRoundWithWinner(room, code, 'red', 'Цэнхэр баг (CT) бүрэн устгагдлаа!');
   } else if (!redAlive && !room.bomb.planted) {
-    // Бомб тавигдаагүй үед Улаан баг устбал Цэнхэр баг шууд ялна
-    finishRoundWithWinner(room, code, 'blue', 'Улаан баг (T) устгагдлаа!');
+    finishRoundWithWinner(room, code, 'blue', 'Улаан баг (TR) устгагдлаа!');
   }
 }
 
@@ -255,7 +258,7 @@ function startMatchWithTeams(blueSockets, redSockets) {
     const sp = getSpawnPoint('red', idx);
     const isCarrier = idx === 0;
     room.players[sid] = {
-      id: sid, name: u ? u.name : 'T', team: 'red',
+      id: sid, name: u ? u.name : 'TR', team: 'red',
       x: sp.x, y: 0, z: sp.z, yaw: sp.yaw,
       hp: 100, ammo: 30, reserveAmmo: 60, kills: 0, weapon: 'akr', hasBomb: isCarrier
     };
@@ -418,14 +421,13 @@ io.on('connection', (socket) => {
     startMatchWithTeams(blues, reds);
   });
 
-  // ---------------- C4 BOMB PLANT & DEFUSE (CS2) ----------------
+  // C4 BOMB PLANT & DEFUSE
   socket.on('plantBomb', () => {
     const room = rooms[socket.roomCode];
     if (!room || room.state !== 'playing' || room.bomb.planted) return;
     const p = room.players[socket.id];
     if (!p || p.hp <= 0 || p.team !== 'red' || !p.hasBomb) return;
 
-    // A эсвэл B сайт дотор байгаа эсэхийг шалгах
     const site = BOMB_SITES.find(s => Math.hypot(p.x - s.x, p.z - s.z) <= s.radius);
     if (!site) return;
 
@@ -463,7 +465,6 @@ io.on('connection', (socket) => {
     const p = room.players[socket.id];
     if (!p || p.hp <= 0 || p.team !== 'blue') return;
 
-    // Бомбтой ойрхон (2.5м дотор) байгаа эсэхийг шалгах
     const dist = Math.hypot(p.x - room.bomb.x, p.z - room.bomb.z);
     if (dist <= 2.6) {
       io.to(room.code).emit('bombDefused');
@@ -471,7 +472,7 @@ io.on('connection', (socket) => {
     }
   });
 
-  // ---------------- ХӨДӨЛГӨӨН БА БУУДАЛТ ----------------
+  // ХӨДӨЛГӨӨН БА БУУДАЛТ
   socket.on('moveUpdate', ({ x, y, z, yaw, isMoving, isSilent, weapon }) => {
     const room = rooms[socket.roomCode];
     if (!room || room.state !== 'playing' || !room.players[socket.id]) return;
@@ -532,7 +533,6 @@ io.on('connection', (socket) => {
 
       if (target.hp <= 0) {
         shooter.kills += 1;
-        // Хэрэв C4 тээгч үхвэл амьд үлдсэн Т багийн гишүүнд шилжүүлнэ
         if (target.hasBomb && !room.bomb.planted) {
           target.hasBomb = false;
           const aliveTeammate = Object.values(room.players).find(pl => pl.team === 'red' && pl.hp > 0);
@@ -620,5 +620,5 @@ io.on('connection', (socket) => {
 
 const PORT = process.env.PORT || 3000;
 server.listen(PORT, '0.0.0.0', () => {
-  console.log(`Warzone-X Mirage Сервер ${PORT} порт дээр ажиллаж байна.`);
+  console.log(`Warzone-X Sandstone Сервер ${PORT} порт дээр ажиллаж байна.`);
 });
