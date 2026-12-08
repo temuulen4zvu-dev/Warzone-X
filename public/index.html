@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="mn">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <link rel="manifest" href="manifest.json">
+  <title>3D FPS Arena - Standoff Style</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- 1. Эхлэх дэлгэц -->
+  <div id="screen-home" class="ui-screen active">
+    <div class="card">
+      <h1>🔫 3D FPS ARENA</h1>
+      <p class="subtitle">Утас & Компьютер дээр Standoff 2 удирдлагаар тулалдаарай</p>
+      <button id="btn-create-room" class="btn primary">Шинэ өрөө үүсгэх</button>
+      <div class="divider">эсвэл</div>
+      <div class="join-group">
+        <input type="text" id="input-room-code" maxlength="4" placeholder="4 оронтой код" inputmode="numeric">
+        <button id="btn-join-room" class="btn secondary">Нэгдэх</button>
+      </div>
+      <p id="home-error" class="error-text"></p>
+      <p style="font-size: 0.78rem; color: #64748b; margin-top: 10px;">📱 Утсаар App болгох: Браузерын цэснээс <b>Add to Home Screen</b> дарна уу.</p>
+    </div>
+  </div>
+
+  <!-- 2. Хүлээлгийн дэлгэц -->
+  <div id="screen-wait" class="ui-screen">
+    <div class="card">
+      <h2>2-р тоглогчийг хүлээж байна...</h2>
+      <div class="room-code-box">
+        Өрөөний код: <span id="display-room-code">----</span>
+      </div>
+      <p class="subtitle">Найздаа энэ линк болон 4 оронтой кодыг явуулна уу.</p>
+    </div>
+  </div>
+
+  <!-- 3. 3D Тоглоомын дэлгэц ба Standoff 2 HUD -->
+  <div id="game-hud" class="hidden">
+    <!-- Дээд онооны самбар ба Тохиргооны товч -->
+    <div class="top-bar">
+      <div class="score-panel blue">🔵 <span id="kills-host">0</span></div>
+      <div class="score-panel round-panel">РАУНД <span id="round-num">1</span> / 5</div>
+      <div class="score-panel red">🔴 <span id="kills-guest">0</span></div>
+    </div>
+
+    <button id="btn-open-settings" class="settings-gear-btn">⚙️</button>
+
+    <!-- Голын хараа (Crosshair) -->
+    <div id="crosshair">+</div>
+    <div id="hit-popup" class="hidden"></div>
+    <div id="reload-status" class="hidden">🔄 ЦЭНЭГЛЭЖ БАЙНА...</div>
+
+    <!-- Мэдрэгчтэй Дэлгэц Хараа Эргүүлэх Бүс (Touch Look Area) -->
+    <div id="touch-look-zone"></div>
+
+    <!-- STANDOFF 2 ЗАГВАРЫН УДИРДЛАГЫН ТОВЧЛУУДУУД (Чирж байрлалыг нь сольж болно!) -->
+    <div id="hud-controls-layer">
+      <!-- Зүүн талын хөдөлгөөний Joystick -->
+      <div id="ctrl-joystick" class="hud-item joystick-base" data-id="joystick">
+        <div id="joystick-stick" class="joystick-knob"></div>
+      </div>
+
+      <!-- Зүүн дээд талын буудах товч (Claw grip-д зориулсан) -->
+      <div id="ctrl-fire-left" class="hud-item action-btn fire-btn" data-id="fireLeft">🔫</div>
+
+      <!-- Баруун талын буудах товч -->
+      <div id="ctrl-fire-right" class="hud-item action-btn fire-btn" data-id="fireRight">🔥</div>
+
+      <!-- Үсрэх товч (Jump) -->
+      <div id="ctrl-jump" class="hud-item action-btn" data-id="jump">⬆️</div>
+
+      <!-- Суух товч (Crouch) -->
+      <div id="ctrl-crouch" class="hud-item action-btn" data-id="crouch">⬇️</div>
+
+      <!-- Сум цэнэглэх (Reload) -->
+      <div id="ctrl-reload" class="hud-item action-btn" data-id="reload">🔄</div>
+
+      <!-- Зэвсэг солих (AKR <-> Butterfly) -->
+      <div id="ctrl-switch" class="hud-item action-btn weapon-switch-btn" data-id="switch">🦋</div>
+
+      <!-- Хутга эргүүлэх (Inspect F) -->
+      <div id="ctrl-inspect" class="hud-item action-btn" data-id="inspect">👁️</div>
+    </div>
+
+    <!-- Доод Амьдрал ба Сумны самбар -->
+    <div class="bottom-bar">
+      <div class="hp-section">
+        <span class="hp-num">➕ <span id="my-hp-text">100</span></span>
+        <div class="hp-track"><div id="my-hp-fill" style="width: 100%;"></div></div>
+      </div>
+      <div class="weapon-section">
+        <span id="weapon-name">AKR-47</span>
+        <span class="ammo-readout"><b id="my-ammo">30</b> / <span id="my-reserve">60</span></span>
+      </div>
+    </div>
+
+    <!-- STANDOFF 2 ТОХИРГОО (Sensitivity, Gyroscope, HUD Customize) -->
+    <div id="settings-modal" class="lock-overlay hidden">
+      <div class="settings-card">
+        <h2>⚙️ ТОХИРГОО (STANDOFF 2)</h2>
+        
+        <div class="setting-row">
+          <label>🎯 Sensitivity (Мэдрэг байдал): <b id="val-sens">1.8</b></label>
+          <input type="range" id="slider-sens" min="0.3" max="5.0" step="0.1" value="1.8">
+        </div>
+
+        <div class="setting-row">
+          <label>⚡ Acceleration (Хурдасгуур): <b id="val-accel">1.2</b></label>
+          <input type="range" id="slider-accel" min="0.0" max="3.0" step="0.1" value="1.2">
+        </div>
+
+        <div class="setting-row">
+          <label>📱 Gyroscope (Утсаа хазайлгаж харах):</label>
+          <button id="btn-toggle-gyro" class="btn secondary" style="padding: 8px 14px; font-size: 0.9rem;">OFF (Асаах)</button>
+        </div>
+
+        <div class="setting-row">
+          <label>🧭 Gyro Sensitivity: <b id="val-gyro">1.5</b></label>
+          <input type="range" id="slider-gyro" min="0.2" max="4.0" step="0.1" value="1.5">
+        </div>
+
+        <div style="display: flex; gap: 10px; margin-top: 18px;">
+          <button id="btn-enter-hud-edit" class="btn primary" style="background: #d97706;">🎛️ HUD ЗАСАХ (Customize)</button>
+          <button id="btn-close-settings" class="btn secondary">ХААХ</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- STANDOFF 2 HUD CUSTOMIZATION ДЭЭД САМБАР (SAVE IN / RESET / APPLY) -->
+    <div id="hud-editor-bar" class="hidden">
+      <div class="editor-top-panel">
+        <div class="editor-row">
+          <span class="editor-badge">SAVE IN ➔ CUSTOM HUD</span>
+          <label style="font-size: 0.85rem; color: #cbd5e1;">Хэмжээ (Size): 
+            <input type="range" id="slider-btn-scale" min="0.6" max="1.6" step="0.05" value="1.0" style="width: 110px; vertical-align: middle;">
+          </label>
+        </div>
+        <div class="editor-row" style="margin-top: 8px;">
+          <button id="btn-hud-close" class="ed-btn">CLOSE</button>
+          <button id="btn-hud-reset" class="ed-btn">RESET</button>
+          <button id="btn-hud-apply" class="ed-btn apply">APPLY</button>
+        </div>
+      </div>
+      <div class="editor-hint">Товч дээр дараад чирж байрлалыг нь солино уу</div>
+    </div>
+
+    <!-- Компьютер дээр хулгана түгжих заавар (Утсан дээр автоматаар нуугдана) -->
+    <div id="lock-prompt" class="lock-overlay hidden">
+      <div class="lock-box">
+        <h2>Дэлгэц дээр дарж тоглоомоо удирдана уу</h2>
+        <p style="line-height: 1.6; margin-top: 8px;">
+          <code>W A S D</code> — Гүйх | <code>C</code> — Суух | <code>Space</code> — Үсрэх | <code>R</code> — Цэнэглэх<br>
+          <code>1</code> — AKR | <code>3</code> — Butterfly | <code>F</code> — Хутга эргүүлэх
+        </p>
+      </div>
+    </div>
+
+    <!-- Раунд дуусах дэлгэц -->
+    <div id="round-banner" class="lock-overlay hidden" style="pointer-events: none; background: rgba(15, 23, 42, 0.55);">
+      <div class="lock-box" style="border-color: #38bdf8;">
+        <h2 id="round-banner-title" style="color: #fde047; font-size: 1.6rem;">РАУНД 1 ДУУСЛАА!</h2>
+        <p id="round-banner-sub" style="color: #e2e8f0; font-size: 1rem; margin-top: 8px;"></p>
+      </div>
+    </div>
+
+    <!-- Ялагч тодорсон дэлгэц -->
+    <div id="gameover-overlay" class="lock-overlay hidden">
+      <div class="lock-box">
+        <h1 id="winner-title">🏆 ТА ХОЖЛОО!</h1>
+        <button id="btn-play-again" class="btn primary" style="margin-top: 16px;">🔄 Дахин тулалдах</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Холболт тасарсан цонх -->
+  <div id="modal-disconnect" class="lock-overlay hidden">
+    <div class="lock-box">
+      <h2 style="color: #f87171;">⚠️ Холболт тасарлаа</h2>
+      <p style="margin: 12px 0;">Өрсөлдөгч тоглоомоос гарлаа.</p>
+      <button onclick="location.reload()" class="btn primary">Эхлэл рүү буцах</button>
+    </div>
+  </div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="client.js"></script>
+</body>
+</html>

@@ -1,0 +1,13 @@
+{
+  "name": "fps-3d-online",
+  "version": "1.0.0",
+  "description": "Интернетээр тоглодог 3D FPS буудлагын тоглоом",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.18.2",
+    "socket.io": "^4.7.2"
+  }
+}
