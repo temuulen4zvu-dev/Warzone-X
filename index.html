@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="mn">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <link rel="manifest" href="manifest.json">
+  <title>Warzone-X | Standoff 2 Sandstone Bomb Defuse</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- 1. LOBBY ДЭЛГЭЦ -->
+  <div id="screen-home" class="ui-screen active">
+    <div class="lobby-container">
+      <div class="lobby-header">
+        <div class="profile-box">
+          <div class="avatar-badge">🪖</div>
+          <div>
+            <input type="text" id="input-player-name" class="name-input" maxlength="14" value="Player">
+            <div class="id-tag">ID: <b id="my-player-code">----</b></div>
+          </div>
+        </div>
+        <div class="game-logo">WARZONE-X <span style="font-size:0.75rem; color:#fde047;">SANDSTONE</span></div>
+      </div>
+
+      <div class="lobby-main">
+        <div class="lobby-panel party-panel">
+          <h3>👥 PARTY (БАГ)</h3>
+          <div id="party-members-list" class="party-list"></div>
+          <div class="invite-row">
+            <input type="text" id="input-invite-code" maxlength="4" placeholder="Найзын ID" inputmode="numeric">
+            <button id="btn-send-invite" class="btn primary small-btn">+ УРИХ</button>
+          </div>
+          <button id="btn-leave-party" class="btn secondary small-btn hidden" style="margin-top: 8px; width: 100%;">Party-аас гарах</button>
+        </div>
+
+        <div class="lobby-panel mode-panel">
+          <h3>💣 BOMB DEFUSE — SANDSTONE</h3>
+          <div id="matchmaking-box">
+            <button id="btn-play-match" class="btn play-big-btn">▶️ PLAY (1v1 / 2v2)</button>
+            <button id="btn-cancel-match" class="btn danger play-big-btn hidden">⏳ ХАЙЖ БАЙНА... (ЦУЦЛАХ)</button>
+            <a href="bots.html" class="btn secondary play-big-btn" style="display:block; text-decoration:none; margin-top:10px; background:#d97706;">🤖 PLAY VS BOTS (ГАНЦААРАА)</a>
+          </div>
+
+          <div class="divider">эсвэл Custom Өрөө</div>
+
+          <div class="custom-actions">
+            <button id="btn-create-custom" class="btn secondary" style="flex:1;">🏠 Өрөө үүсгэх</button>
+            <input type="text" id="input-custom-code" maxlength="4" placeholder="Код" inputmode="numeric" style="width: 85px;">
+            <button id="btn-join-custom" class="btn primary" style="width: auto;">Орох</button>
+          </div>
+        </div>
+      </div>
+      <p id="lobby-toast" class="toast-msg"></p>
+    </div>
+
+    <div id="invite-popup" class="lock-overlay hidden">
+      <div class="lock-box">
+        <h2 style="color: #38bdf8;">📩 PARTY УРИЛГА</h2>
+        <p id="invite-popup-text" style="margin: 12px 0; font-size: 1.05rem;"></p>
+        <div style="display: flex; gap: 10px;">
+          <button id="btn-accept-invite" class="btn primary">ЗӨВШӨӨРӨХ</button>
+          <button id="btn-decline-invite" class="btn secondary">ТАТГАЛЗАХ</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 2. CUSTOM ROOM -->
+  <div id="screen-wait" class="ui-screen">
+    <div class="card" style="max-width: 520px;">
+      <h2>🏠 CUSTOM ROOM — SANDSTONE</h2>
+      <div class="room-code-box">
+        Өрөөний код: <span id="display-room-code">----</span>
+      </div>
+      <div class="teams-grid">
+        <div class="team-col blue-col">
+          <h4>🔵 CT (DEFUSE / ХАМГААЛАХ)</h4>
+          <div id="custom-blue-list"></div>
+        </div>
+        <div class="team-col red-col">
+          <h4>🔴 TR (PLANT BOMB / ТАВИХ)</h4>
+          <div id="custom-red-list"></div>
+        </div>
+      </div>
+      <div style="display: flex; gap: 10px; margin-top: 14px;">
+        <button id="btn-switch-team" class="btn secondary" style="flex: 1;">🔄 Баг солих</button>
+        <button id="btn-start-custom" class="btn primary hidden" style="flex: 1; background: #16a34a;">▶️ ЭХЛҮҮЛЭХ</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 3. 3D ТОГЛООМЫН ДЭЛГЭЦ -->
+  <div id="game-hud" class="hidden">
+    <div class="top-bar">
+      <div class="score-panel blue">🔵 CT <span id="kills-blue">0</span></div>
+      <div class="score-panel round-panel" id="top-center-status">РАУНД <span id="round-num">1</span> / 5</div>
+      <div class="score-panel red">🔴 TR <span id="kills-red">0</span></div>
+    </div>
+
+    <div id="role-banner" class="role-badge">🔵 CT: A / B САЙТЫГ ХАМГААЛ!</div>
+
+    <div id="bomb-action-box" class="hidden">
+      <div id="bomb-action-label">💣 C4 ТАВЬЖ БАЙНА...</div>
+      <div class="bomb-track"><div id="bomb-progress-fill" style="width: 0%;"></div></div>
+    </div>
+
+    <div id="context-hint" class="hidden"></div>
+
+    <button id="btn-open-settings" class="settings-gear-btn">⚙️</button>
+
+    <div id="crosshair">+</div>
+    <div id="hit-popup" class="hidden"></div>
+    <div id="reload-status" class="hidden">🔄 ЦЭНЭГЛЭЖ БАЙНА...</div>
+    <div id="dead-banner" class="hidden">💀 ТА УСТГАГДЛАА — БАГИЙНХНАА ХҮЛЭЭНЭ ҮҮ...</div>
+
+    <div id="touch-look-zone"></div>
+
+    <div id="hud-controls-layer">
+      <div id="ctrl-joystick" class="hud-item joystick-base" data-id="joystick">
+        <div id="joystick-stick" class="joystick-knob"></div>
+      </div>
+      <div id="ctrl-fire-left" class="hud-item action-btn fire-btn" data-id="fireLeft">🔫</div>
+      <div id="ctrl-fire-right" class="hud-item action-btn fire-btn" data-id="fireRight">🔥</div>
+      <div id="ctrl-jump" class="hud-item action-btn" data-id="jump">⬆️</div>
+      <div id="ctrl-crouch" class="hud-item action-btn" data-id="crouch">⬇️</div>
+      <div id="ctrl-walk" class="hud-item action-btn" data-id="walk">👣</div>
+      <div id="ctrl-reload" class="hud-item action-btn" data-id="reload">🔄</div>
+      <div id="ctrl-switch" class="hud-item action-btn weapon-switch-btn" data-id="switch">🦋</div>
+      <div id="ctrl-inspect" class="hud-item action-btn" data-id="inspect">👁️</div>
+      <div id="ctrl-bomb" class="hud-item action-btn bomb-btn hidden" data-id="bomb">💣</div>
+    </div>
+
+    <div class="bottom-bar">
+      <div class="hp-section">
+        <span class="hp-num">➕ <span id="my-hp-text">100</span></span>
+        <div class="hp-track"><div id="my-hp-fill" style="width: 100%;"></div></div>
+      </div>
+      <div class="weapon-section">
+        <span id="weapon-name">AKR-47</span>
+        <span class="ammo-readout"><b id="my-ammo">30</b> / <span id="my-reserve">60</span></span>
+      </div>
+    </div>
+
+    <div id="settings-modal" class="lock-overlay hidden">
+      <div class="settings-card">
+        <h2>⚙️ ТОХИРГОО (STANDOFF 2)</h2>
+        <div class="setting-row">
+          <label>🎯 Sensitivity: <b id="val-sens">1.8</b></label>
+          <input type="range" id="slider-sens" min="0.3" max="5.0" step="0.1" value="1.8">
+        </div>
+        <div class="setting-row">
+          <label>⚡ Acceleration: <b id="val-accel">1.2</b></label>
+          <input type="range" id="slider-accel" min="0.0" max="3.0" step="0.1" value="1.2">
+        </div>
+        <div class="setting-row">
+          <label>📱 Gyroscope:</label>
+          <button id="btn-toggle-gyro" class="btn secondary" style="padding: 8px 14px; font-size: 0.9rem;">OFF (Асаах)</button>
+        </div>
+        <div class="setting-row">
+          <label>🧭 Gyro Sensitivity: <b id="val-gyro">1.5</b></label>
+          <input type="range" id="slider-gyro" min="0.2" max="4.0" step="0.1" value="1.5">
+        </div>
+        <div style="display: flex; gap: 10px; margin-top: 18px;">
+          <button id="btn-enter-hud-edit" class="btn primary" style="background: #d97706;">🎛️ HUD ЗАСАХ</button>
+          <button id="btn-close-settings" class="btn secondary">ХААХ</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="hud-editor-bar" class="hidden">
+      <div class="editor-top-panel">
+        <div class="editor-row">
+          <span class="editor-badge">SAVE IN ➔ CUSTOM HUD</span>
+          <label style="font-size: 0.85rem; color: #cbd5e1;">Хэмжээ: 
+            <input type="range" id="slider-btn-scale" min="0.6" max="1.6" step="0.05" value="1.0" style="width: 110px; vertical-align: middle;">
+          </label>
+        </div>
+        <div class="editor-row" style="margin-top: 8px;">
+          <button id="btn-hud-close" class="ed-btn">CLOSE</button>
+          <button id="btn-hud-reset" class="ed-btn">RESET</button>
+          <button id="btn-hud-apply" class="ed-btn apply">APPLY</button>
+        </div>
+      </div>
+      <div class="editor-hint">Товч дээр дараад чирж байрлалыг нь солино уу</div>
+    </div>
+
+    <div id="lock-prompt" class="lock-overlay hidden">
+      <div class="lock-box">
+        <h2>Дэлгэц дээр дарж тоглоомоо удирдана уу</h2>
+        <p style="line-height: 1.6; margin-top: 8px;">
+          <code>W A S D</code> — Гүйх | <code>Shift</code> — Walk | <code>E</code> (Дарж барих) — Бомб тавих / Defuse хийх<br>
+          <code>R</code> — Цэнэглэх | <code>1</code> — AKR | <code>3</code> — Butterfly | <code>F</code> — Эргүүлэх
+        </p>
+      </div>
+    </div>
+
+    <div id="round-banner" class="lock-overlay hidden" style="pointer-events: none; background: rgba(15, 23, 42, 0.6);">
+      <div class="lock-box" style="border-color: #38bdf8;">
+        <h2 id="round-banner-title" style="color: #fde047; font-size: 1.5rem;">РАУНД 1 ДУУСЛАА!</h2>
+        <p id="round-banner-sub" style="color: #e2e8f0; font-size: 1rem; margin-top: 8px;"></p>
+      </div>
+    </div>
+
+    <div id="gameover-overlay" class="lock-overlay hidden">
+      <div class="lock-box">
+        <h1 id="winner-title">🏆 ТАНАЙ БАГ ХОЖЛОО!</h1>
+        <p id="winner-reason" style="color: #cbd5e1; margin-top: 8px;"></p>
+        <button onclick="location.reload()" class="btn primary" style="margin-top: 16px;">🏠 Lobby руу буцах</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="modal-disconnect" class="lock-overlay hidden">
+    <div class="lock-box">
+      <h2 style="color: #f87171;">⚠️ Тоглогч гарлаа</h2>
+      <p style="margin: 12px 0;">Тоглолт дууслаа.</p>
+      <button onclick="location.reload()" class="btn primary">Lobby руу буцах</button>
+    </div>
+  </div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="client.js"></script>
+</body>
+</html>
