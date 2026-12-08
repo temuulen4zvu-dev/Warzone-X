@@ -437,7 +437,7 @@ document.querySelectorAll('.hud-item').forEach(el => {
     applyHudLayout();
   };
   el.addEventListener('touchstart', (e) => { if (isHudEditing) { e.preventDefault(); onDown(e.touches[0].clientX, e.touches[0].clientY); } }, { passive: false });
-  window.addEventListener('touchmove', (e) => { if (dragging) onMove(e.touches[0].clientX, e.touches[0].clientY); }, { passive: false });
+  window.addEventListener('touchmove', (e) => { if (dragging && isHudEditing) onMove(e.touches[0].clientX, e.touches[0].clientY); });
   window.addEventListener('touchend', () => { dragging = false; });
   el.addEventListener('mousedown', (e) => { if (isHudEditing) onDown(e.clientX, e.clientY); });
   window.addEventListener('mousemove', (e) => { if (dragging) onMove(e.clientX, e.clientY); });
@@ -475,4 +475,631 @@ joyBase.addEventListener('touchcancel', resetJoystick);
 
 let lookTouchId = null, lastLookX = 0, lastLookY = 0;
 const lookZone = document.getElementById('touch-look-zone');
-lookZone
+lookZone.addEventListener('touchstart', (e) => { if (!isHudEditing) { const t = e.changedTouches[0]; lookTouchId = t.identifier; lastLookX = t.clientX; lastLookY = t.clientY; } }, { passive: false });
+lookZone.addEventListener('touchmove', (e) => {
+  if (isHudEditing) return;
+  e.preventDefault();
+  for (let i = 0; i < e.changedTouches.length; i++) {
+    const t = e.changedTouches[i];
+    if (t.identifier === lookTouchId) {
+      const dx = t.clientX - lastLookX, dy = t.clientY - lastLookY;
+      lastLookX = t.clientX; lastLookY = t.clientY;
+      const accelBoost = 1 + (Math.hypot(dx, dy) * 0.015 * userSettings.accel);
+      const sensFactor = userSettings.sens * 0.0032 * accelBoost;
+      myState.yaw -= dx * sensFactor;
+      myState.pitch = Math.max(-Math.PI / 2.5, Math.min(Math.PI / 2.5, myState.pitch - dy * sensFactor));
+    }
+  }
+}, { passive: false });
+lookZone.addEventListener('touchend', (e) => { for (let i = 0; i < e.changedTouches.length; i++) if (e.changedTouches[i].identifier === lookTouchId) lookTouchId = null; });
+
+function bindTouchButton(id, onPress, onRelease) {
+  const btn = document.getElementById(id);
+  btn.addEventListener('touchstart', (e) => { if (!isHudEditing) { e.preventDefault(); btn.classList.add('pressed'); if (onPress) onPress(); } }, { passive: false });
+  btn.addEventListener('touchend', (e) => { if (!isHudEditing) { e.preventDefault(); btn.classList.remove('pressed'); if (onRelease) onRelease(); } }, { passive: false });
+}
+
+bindTouchButton('ctrl-fire-left', () => handlePrimaryActionDown(), () => { isMouseDown = false; });
+bindTouchButton('ctrl-fire-right', () => handlePrimaryActionDown(), () => { isMouseDown = false; });
+bindTouchButton('ctrl-jump', () => { if (myState.onGround && isPlaying && myState.hp > 0) { myState.vy = 0.18; myState.onGround = false; } });
+bindTouchButton('ctrl-crouch', () => { myState.isCrouching = !myState.isCrouching; });
+bindTouchButton('ctrl-walk', () => {
+  myState.isSlowWalking = !myState.isSlowWalking;
+  document.getElementById('ctrl-walk').classList.toggle('active-toggle', myState.isSlowWalking);
+});
+bindTouchButton('ctrl-reload', () => { if (isPlaying) startReload(); });
+bindTouchButton('ctrl-switch', () => { if (isPlaying) switchWeapon(myState.weapon === 'akr' ? 'knife' : 'akr'); });
+bindTouchButton('ctrl-inspect', () => { if (isPlaying && myState.weapon === 'knife') triggerButterflyAnim('inspect'); });
+bindTouchButton('ctrl-bomb', () => { isHoldingBombAction = true; }, () => { isHoldingBombAction = false; bombHoldProgress = 0; });
+
+// ---------------- MIRAGE 3D WORLD & BOMB STATE ----------------
+let obstacleMeshes = [], obstaclesData = [], bombSitesData = [], arenaHalf = 28;
+let remoteMeshes = {}, tracers = [];
+let bombState = { planted: false, site: null, x: 0, z: 0, timeLeft: 35, carrierId: null };
+let isHoldingBombAction = false;
+let bombHoldProgress = 0;
+
+let myState = {
+  team: 'blue', hasBomb: false,
+  x: 0, y: 0, z: 0, yaw: 0, pitch: 0, vy: 0, onGround: true,
+  isCrouching: false, isSlowWalking: false,
+  hp: 100, ammo: 30, reserveAmmo: 60, isReloading: false,
+  weapon: 'akr', knifeAnimTime: 0, knifeAnimType: 'none'
+};
+const keys = {};
+let isMouseDown = false, isPlaying = false, lastFireTime = 0, lastFootstepTime = 0;
+let reloadTimer = null, hitPopupTimer = null;
+
+function createSiteLabelSprite(text) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256; canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = 'rgba(220, 38, 38, 0.85)';
+  ctx.fillRect(20, 20, 216, 88);
+  ctx.strokeStyle = '#fde047'; ctx.lineWidth = 6; ctx.strokeRect(20, 20, 216, 88);
+  ctx.fillStyle = '#ffffff'; ctx.font = 'bold 48px sans-serif'; ctx.textAlign = 'center';
+  ctx.fillText(text, 128, 80);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex }));
+  sprite.scale.set(3.2, 1.6, 1);
+  return sprite;
+}
+
+function build3DWorld(obstacles, bombSites, halfSize, players) {
+  obstacleMeshes.forEach(m => scene.remove(m));
+  obstacleMeshes = []; obstaclesData = obstacles; bombSitesData = bombSites || []; arenaHalf = halfSize;
+
+  const wallMat = new THREE.MeshStandardMaterial({ color: 0xc29b61, roughness: 0.85 });
+  [
+    { x: 0, z: -halfSize - 0.5, w: halfSize * 2 + 2, d: 1, h: 4.5 },
+    { x: 0, z: halfSize + 0.5, w: halfSize * 2 + 2, d: 1, h: 4.5 },
+    { x: -halfSize - 0.5, z: 0, w: 1, d: halfSize * 2, h: 4.5 },
+    { x: halfSize + 0.5, z: 0, w: 1, d: halfSize * 2, h: 4.5 }
+  ].forEach(b => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(b.w, b.h, b.d), wallMat);
+    m.position.set(b.x, b.h / 2, b.z);
+    scene.add(m); obstacleMeshes.push(m);
+  });
+
+  obstacles.forEach(ob => {
+    let color = 0xd4a359;
+    if (ob.type === 'crate') color = 0xb45309;
+    else if (ob.type === 'van') color = 0x475569;
+    else if (ob.type === 'pillar') color = 0x92400e;
+
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(ob.w, ob.h, ob.d), new THREE.MeshStandardMaterial({ color, roughness: 0.8 }));
+    mesh.position.set(ob.x, ob.h / 2, ob.z);
+    mesh.castShadow = true; mesh.receiveShadow = true;
+    scene.add(mesh); obstacleMeshes.push(mesh);
+  });
+
+  bombSitesData.forEach(site => {
+    const zoneRing = new THREE.Mesh(
+      new THREE.RingGeometry(site.radius - 0.25, site.radius, 32),
+      new THREE.MeshBasicMaterial({ color: 0xef4444, side: THREE.DoubleSide })
+    );
+    zoneRing.rotation.x = -Math.PI / 2;
+    zoneRing.position.set(site.x, 0.03, site.z);
+    scene.add(zoneRing); obstacleMeshes.push(zoneRing);
+
+    const label = createSiteLabelSprite(`SITE ${site.name}`);
+    label.position.set(site.x, 3.2, site.z);
+    scene.add(label); obstacleMeshes.push(label);
+  });
+
+  Object.values(remoteMeshes).forEach(m => scene.remove(m));
+  remoteMeshes = {};
+  for (const pid of Object.keys(players)) {
+    if (pid === socket.id) continue;
+    const p = players[pid];
+    const charMesh = createCS2Character(p.team);
+    charMesh.position.set(p.x, p.y, p.z);
+    charMesh.rotation.y = p.yaw;
+    scene.add(charMesh);
+    remoteMeshes[pid] = charMesh;
+  }
+}
+
+function updateRoleBanner() {
+  const banner = document.getElementById('role-banner');
+  if (bombState.planted) {
+    banner.textContent = myState.team === 'blue'
+      ? `🚨 ${bombState.site} SITE ДЭЭР БОМБ ТАВИГДЛАА! ОЧИЖ DEFUSE ХИЙ!`
+      : `💣 ${bombState.site} SITE ДЭЭР БОМБ ТАВИГДЛАА! ХАМГААЛ!`;
+    banner.style.borderColor = '#ef4444';
+    banner.style.color = '#fde047';
+  } else if (myState.team === 'red') {
+    banner.textContent = myState.hasBomb
+      ? '💣 ТАНД C4 БАЙНА! A ЭСВЭЛ B САЙТ ДЭЭР ОЧИЖ ТАВЬ!'
+      : '🔴 T-SIDE: БАГИЙНХАНТАЙГАА A / B САЙТ РУУ ДАВШ!';
+    banner.style.borderColor = '#ef4444';
+  } else {
+    banner.textContent = '🔵 CT-SIDE: A БОЛОН B САЙТЫГ ХАМГААЛ!';
+    banner.style.borderColor = '#3b82f6';
+  }
+}
+
+function switchWeapon(wType) {
+  if (reloadTimer) { clearTimeout(reloadTimer); myState.isReloading = false; document.getElementById('reload-status').classList.add('hidden'); }
+  myState.weapon = wType;
+  if (wType === 'akr') {
+    firstPersonAKR.visible = true; firstPersonKnife.visible = false;
+    document.getElementById('weapon-name').textContent = 'AKR-47';
+    document.getElementById('ctrl-switch').textContent = '🦋';
+  } else {
+    firstPersonAKR.visible = false; firstPersonKnife.visible = true;
+    document.getElementById('weapon-name').textContent = 'BUTTERFLY';
+    document.getElementById('ctrl-switch').textContent = '🔫';
+    triggerButterflyAnim('draw');
+  }
+}
+
+function triggerButterflyAnim(type) {
+  myState.knifeAnimType = type; myState.knifeAnimTime = Date.now();
+  playSound(type === 'slash' ? 'knifeSlash' : 'knifeSpin');
+}
+
+function updateAmmoDisplay() {
+  document.getElementById('my-ammo').textContent = myState.ammo;
+  document.getElementById('my-reserve').textContent = myState.reserveAmmo;
+  document.getElementById('my-ammo').style.color = myState.ammo <= 7 ? '#f87171' : '#fde047';
+}
+
+function updateScoreUI(players, scores) {
+  if (scores) {
+    document.getElementById('kills-blue').textContent = scores.blue;
+    document.getElementById('kills-red').textContent = scores.red;
+  }
+  for (const pid of Object.keys(players)) {
+    const p = players[pid];
+    if (pid === socket.id) {
+      myState.hp = p.hp;
+      myState.team = p.team;
+      myState.hasBomb = p.hasBomb;
+      document.getElementById('my-hp-text').textContent = p.hp;
+      document.getElementById('my-hp-fill').style.width = `${p.hp}%`;
+      document.getElementById('dead-banner').classList.toggle('hidden', p.hp > 0);
+      if (typeof p.ammo === 'number') { myState.ammo = p.ammo; myState.reserveAmmo = p.reserveAmmo; updateAmmoDisplay(); }
+    } else if (remoteMeshes[pid]) {
+      remoteMeshes[pid].visible = p.hp > 0;
+    }
+  }
+  updateRoleBanner();
+}
+
+function applySpawnPositions(players, scores, bomb, round) {
+  const me = players[socket.id];
+  if (!me) return;
+  if (reloadTimer) clearTimeout(reloadTimer);
+  myState.isReloading = false; myState.isCrouching = false;
+  isHoldingBombAction = false; bombHoldProgress = 0;
+  document.getElementById('reload-status').classList.add('hidden');
+  document.getElementById('bomb-action-box').classList.add('hidden');
+  switchWeapon('akr');
+
+  bombState = bomb || { planted: false, site: null, x: 0, z: 0, timeLeft: 35 };
+  plantedC4Mesh.visible = false;
+
+  const topCenter = document.getElementById('top-center-status');
+  topCenter.classList.remove('bomb-active-alert');
+  topCenter.innerHTML = `РАУНД <span id="round-num">${round}</span> / 5`;
+
+  myState.x = me.x; myState.y = me.y; myState.z = me.z; myState.yaw = me.yaw; myState.pitch = 0;
+
+  for (const pid of Object.keys(players)) {
+    if (pid !== socket.id && remoteMeshes[pid]) {
+      const p = players[pid];
+      remoteMeshes[pid].position.set(p.x, p.y, p.z);
+      remoteMeshes[pid].rotation.y = p.yaw;
+      remoteMeshes[pid].visible = true;
+    }
+  }
+  updateScoreUI(players, scores);
+}
+
+function startReload() {
+  if (myState.weapon !== 'akr' || myState.isReloading || myState.ammo >= 30 || myState.reserveAmmo <= 0 || myState.hp <= 0) return;
+  myState.isReloading = true;
+  document.getElementById('reload-status').classList.remove('hidden');
+  playSound('reload');
+
+  reloadTimer = setTimeout(() => {
+    myState.isReloading = false;
+    document.getElementById('reload-status').classList.add('hidden');
+    socket.emit('reloadWeapon');
+    playSound('reload');
+  }, 1500);
+}
+
+function handlePrimaryActionDown() {
+  isMouseDown = true;
+  if (!isPlaying || myState.hp <= 0) return;
+  if (myState.weapon === 'knife') {
+    const now = Date.now();
+    if (now - lastFireTime > 450) {
+      lastFireTime = now;
+      triggerButterflyAnim('slash');
+      socket.emit('knifeAttack');
+    }
+  } else if (myState.ammo === 0 && !myState.isReloading) {
+    if (myState.reserveAmmo > 0) startReload();
+    else playSound('empty');
+  }
+}
+
+// ---------------- SOCKET EVENTS ----------------
+socket.on('ammoUpdated', ({ ammo, reserveAmmo }) => { myState.ammo = ammo; myState.reserveAmmo = reserveAmmo; updateAmmoDisplay(); });
+
+socket.on('hitIndicator', ({ shooterId, damage, isHeadshot, isKnife }) => {
+  if (shooterId !== socket.id) return;
+  const popup = document.getElementById('hit-popup');
+  if (isHeadshot) {
+    playSound('headshot');
+    popup.textContent = isKnife ? '🔪 -100 BACKSTAB!' : '🎯 -100 HEADSHOT!';
+    popup.style.color = '#ef4444';
+  } else {
+    popup.textContent = `-${damage}`;
+    popup.style.color = '#facc15';
+  }
+  popup.classList.remove('hidden');
+  if (hitPopupTimer) clearTimeout(hitPopupTimer);
+  hitPopupTimer = setTimeout(() => popup.classList.add('hidden'), 900);
+});
+
+socket.on('gameStart', (data) => {
+  try {
+    const { obstacles, bombSites, arenaHalf, players, scores, bomb, round } = data;
+    build3DWorld(obstacles || [], bombSites || [], arenaHalf || 28, players || {});
+    applySpawnPositions(players || {}, scores || { blue: 0, red: 0 }, bomb, round || 1);
+  } catch (err) {
+    console.error('GameStart error:', err);
+  }
+
+  document.querySelectorAll('.ui-screen').forEach(el => el.classList.remove('active'));
+  document.getElementById('gameover-overlay').classList.add('hidden');
+  document.getElementById('round-banner').classList.add('hidden');
+  document.getElementById('game-hud').classList.remove('hidden');
+
+  if (!isMobile && document.pointerLockElement !== renderer.domElement) {
+    document.getElementById('lock-prompt').classList.remove('hidden');
+  }
+  isPlaying = true;
+});
+
+socket.on('bombCarrierChanged', ({ carrierId }) => {
+  myState.hasBomb = (carrierId === socket.id);
+  updateRoleBanner();
+});
+
+socket.on('bombPlanted', ({ bomb }) => {
+  bombState = bomb;
+  myState.hasBomb = false;
+  plantedC4Mesh.position.set(bomb.x, 0.08, bomb.z);
+  plantedC4Mesh.visible = true;
+
+  const topCenter = document.getElementById('top-center-status');
+  topCenter.classList.add('bomb-active-alert');
+  topCenter.textContent = `💣 ${bomb.site} SITE: ${bomb.timeLeft}s`;
+  updateRoleBanner();
+  playSound('bombBeep', 1.0);
+});
+
+socket.on('bombTick', ({ timeLeft }) => {
+  bombState.timeLeft = timeLeft;
+  const topCenter = document.getElementById('top-center-status');
+  topCenter.textContent = `💣 ${bombState.site} SITE: ${timeLeft}s`;
+  plantedC4Mesh.userData.light.visible = timeLeft % 2 === 0;
+  playSound('bombBeep', timeLeft <= 10 ? 1.0 : 0.6);
+});
+
+socket.on('bombExploded', () => {
+  playSound('explosion');
+  plantedC4Mesh.visible = false;
+});
+
+socket.on('bombDefused', () => {
+  plantedC4Mesh.visible = false;
+  playSound('headshot');
+});
+
+socket.on('playerMoved', ({ id, x, y, z, yaw, isMoving, weapon }) => {
+  const m = remoteMeshes[id];
+  if (m) {
+    m.position.set(x, y, z);
+    m.rotation.y = yaw;
+    m.userData.isMoving = isMoving;
+    m.userData.thirdPersonAKR.visible = weapon !== 'knife';
+    m.userData.thirdPersonKnife.visible = weapon === 'knife';
+  }
+});
+
+socket.on('remoteFootstep', ({ x, z }) => {
+  const dist = Math.hypot(x - myState.x, z - myState.z);
+  if (dist < 24) playSound('footstep', Math.max(0.05, 1 - dist / 24));
+});
+
+socket.on('hpUpdated', ({ players, scores }) => updateScoreUI(players, scores));
+
+socket.on('roundEnded', ({ winningTeam, reasonText, finishedRound, nextRound, scores, players }) => {
+  isPlaying = false; isMouseDown = false; isHoldingBombAction = false;
+  firstPersonAKR.userData.flash.visible = false;
+  updateScoreUI(players, scores);
+
+  const msg = winningTeam === myState.team ? '🔥 ТАНАЙ БАГ ЭНЭ РАУНДАД ЯЛЛАА!' : '💀 ЭСРЭГ БАГ ЯЛЛАА!';
+  document.getElementById('round-banner-title').textContent = `РАУНД ${finishedRound} ДУУСЛАА!`;
+  document.getElementById('round-banner-sub').textContent = `${reasonText} | ${msg} — Раунд ${nextRound}...`;
+  document.getElementById('round-banner').classList.remove('hidden');
+});
+
+socket.on('roundStarted', ({ round, scores, players, bomb }) => {
+  applySpawnPositions(players, scores, bomb, round);
+  document.getElementById('round-banner').classList.add('hidden');
+  isPlaying = true;
+});
+
+socket.on('bulletFired', ({ shooterId, startX, startY, startZ, endX, endY, endZ, hitPlayer, isHeadshot }) => {
+  const dist = Math.hypot(startX - myState.x, startZ - myState.z);
+  if (shooterId === socket.id) playSound('akrShoot', 1.0);
+  else if (dist < 45) playSound('akrShoot', Math.max(0.15, 1 - dist / 45));
+
+  const pStart = new THREE.Vector3(startX, startY, startZ);
+  const pEnd = new THREE.Vector3(endX, endY, endZ);
+  const tracerGeo = new THREE.CylinderGeometry(0.018, 0.018, pStart.distanceTo(pEnd), 6);
+  tracerGeo.rotateX(Math.PI / 2);
+  const tracerColor = isHeadshot ? 0xef4444 : (hitPlayer ? 0xf97316 : 0xfde047);
+  const tracerMesh = new THREE.Mesh(tracerGeo, new THREE.MeshBasicMaterial({ color: tracerColor, transparent: true, opacity: 0.9 }));
+  tracerMesh.position.copy(pStart).lerp(pEnd, 0.5);
+  tracerMesh.lookAt(pEnd);
+  scene.add(tracerMesh);
+
+  const sparkMesh = new THREE.Mesh(new THREE.SphereGeometry(0.09, 6, 6), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
+  sparkMesh.position.copy(pEnd);
+  scene.add(sparkMesh);
+
+  tracers.push({ tracerMesh, sparkMesh, expires: Date.now() + 85 });
+});
+
+socket.on('matchOver', ({ winningTeam, reasonText, scores, players }) => {
+  isPlaying = false; isMouseDown = false;
+  updateScoreUI(players, scores);
+  if (document.pointerLockElement) document.exitPointerLock();
+  document.getElementById('lock-prompt').classList.add('hidden');
+  document.getElementById('round-banner').classList.add('hidden');
+
+  const title = document.getElementById('winner-title');
+  title.textContent = winningTeam === myState.team ? '🏆 БАЯР ХҮРГЭЕ! ТАНАЙ БАГ ЯЛЛАА!' : '😔 ТАНАЙ БАГ ХОЖИГДЛОО!';
+  title.style.color = winningTeam === myState.team ? '#4ade80' : '#f87171';
+  document.getElementById('winner-reason').textContent = reasonText || '';
+  document.getElementById('gameover-overlay').classList.remove('hidden');
+});
+
+socket.on('opponentDisconnected', () => {
+  isPlaying = false;
+  if (document.pointerLockElement) document.exitPointerLock();
+  document.getElementById('modal-disconnect').classList.remove('hidden');
+});
+
+// ---------------- КОМПЬЮТЕР INPUT ----------------
+const lockPrompt = document.getElementById('lock-prompt');
+lockPrompt.addEventListener('click', () => { if (!isMobile) renderer.domElement.requestPointerLock(); });
+document.addEventListener('pointerlockchange', () => {
+  if (document.pointerLockElement === renderer.domElement) lockPrompt.classList.add('hidden');
+  else if (isPlaying && !isMobile && document.getElementById('settings-modal').classList.contains('hidden')) lockPrompt.classList.remove('hidden');
+});
+document.addEventListener('mousemove', (e) => {
+  if (document.pointerLockElement !== renderer.domElement) return;
+  const sens = userSettings.sens * 0.0012;
+  myState.yaw -= e.movementX * sens;
+  myState.pitch = Math.max(-Math.PI / 2.5, Math.min(Math.PI / 2.5, myState.pitch - e.movementY * sens));
+});
+document.addEventListener('mousedown', (e) => { if (e.button === 0 && !isMobile && document.pointerLockElement === renderer.domElement) handlePrimaryActionDown(); });
+document.addEventListener('mouseup', (e) => { if (e.button === 0) isMouseDown = false; });
+
+window.addEventListener('keydown', (e) => {
+  keys[e.code] = true;
+  if (!isPlaying) return;
+  if (e.code === 'Digit1') switchWeapon('akr');
+  if (e.code === 'Digit3') switchWeapon('knife');
+  if (e.code === 'KeyR') startReload();
+  if (e.code === 'KeyC') myState.isCrouching = !myState.isCrouching;
+  if (e.code === 'KeyF' && myState.weapon === 'knife') triggerButterflyAnim('inspect');
+  if (e.code === 'KeyE') isHoldingBombAction = true;
+});
+window.addEventListener('keyup', (e) => {
+  keys[e.code] = false;
+  if (e.code === 'KeyE') { isHoldingBombAction = false; bombHoldProgress = 0; }
+});
+
+function canMoveTo(nx, nz) {
+  const r = 0.7;
+  if (nx - r < -arenaHalf || nx + r > arenaHalf || nz - r < -arenaHalf || nz + r > arenaHalf) return false;
+  for (const ob of obstaclesData) {
+    if (Math.abs(nx - ob.x) < ob.w / 2 + r && Math.abs(nz - ob.z) < ob.d / 2 + r) return false;
+  }
+  return true;
+}
+
+function updateButterflyAnimation(now, isMoving) {
+  const elapsed = (now - myState.knifeAnimTime) / 1000;
+  const h1 = firstPersonKnife.userData.handle1, h2 = firstPersonKnife.userData.handle2;
+  const walkBob = isMoving ? Math.sin(now / 85) * 0.012 : 0;
+
+  if (myState.knifeAnimType === 'draw' && elapsed < 0.65) {
+    const t = elapsed / 0.65;
+    firstPersonKnife.rotation.z = Math.sin(t * Math.PI * 2) * 1.4;
+    firstPersonKnife.rotation.y = (1 - t) * Math.PI * 2;
+    h1.rotation.x = Math.sin(t * Math.PI) * 2.5; h2.rotation.x = -Math.sin(t * Math.PI) * 2.5;
+  } else if (myState.knifeAnimType === 'inspect' && elapsed < 1.1) {
+    const t = elapsed / 1.1;
+    firstPersonKnife.rotation.x = Math.sin(t * Math.PI * 4) * 0.8;
+    firstPersonKnife.rotation.y = t * Math.PI * 4;
+    firstPersonKnife.rotation.z = Math.sin(t * Math.PI * 2) * 1.6;
+    h1.rotation.x = Math.sin(t * Math.PI * 3) * 2.8; h2.rotation.x = -Math.sin(t * Math.PI * 3) * 2.8;
+  } else if (myState.knifeAnimType === 'slash' && elapsed < 0.35) {
+    const t = elapsed / 0.35;
+    firstPersonKnife.position.z = -0.38 - Math.sin(t * Math.PI) * 0.25;
+    firstPersonKnife.rotation.x = -Math.sin(t * Math.PI) * 0.9;
+    firstPersonKnife.rotation.z = Math.sin(t * Math.PI) * 0.7;
+  } else {
+    myState.knifeAnimType = 'none';
+    firstPersonKnife.position.set(0.26, -0.22 + walkBob, -0.38);
+    firstPersonKnife.rotation.set(0.15, 0.2, 0.15);
+    h1.rotation.x = 0; h2.rotation.x = 0;
+  }
+}
+
+let lastFrameTime = Date.now();
+function animate() {
+  requestAnimationFrame(animate);
+  const now = Date.now();
+  const dt = (now - lastFrameTime) / 1000;
+  lastFrameTime = now;
+
+  const canControl = isPlaying && myState.hp > 0 && !isHudEditing && (isMobile || document.pointerLockElement === renderer.domElement);
+
+  if (canControl) {
+    const hintEl = document.getElementById('context-hint');
+    const bombBtn = document.getElementById('ctrl-bomb');
+    const actionBox = document.getElementById('bomb-action-box');
+    let canPlant = false, canDefuse = false;
+
+    if (!bombState.planted && myState.team === 'red' && myState.hasBomb) {
+      const site = bombSitesData.find(s => Math.hypot(myState.x - s.x, myState.z - s.z) <= s.radius);
+      if (site) canPlant = true;
+    } else if (bombState.planted && myState.team === 'blue') {
+      if (Math.hypot(myState.x - bombState.x, myState.z - bombState.z) <= 2.6) canDefuse = true;
+    }
+
+    if (canPlant || canDefuse) {
+      hintEl.classList.remove('hidden');
+      hintEl.textContent = canPlant
+        ? (isMobile ? '💣 PLANT товчийг дарж барина уу!' : '💣 [E] товчийг дарж барьж C4 суурилуул!')
+        : (isMobile ? '🔧 DEFUSE товчийг дарж барина уу!' : '🔧 [E] товчийг дарж барьж DEFUSE хий!');
+      bombBtn.classList.remove('hidden');
+      bombBtn.textContent = canPlant ? '💣' : '🔧';
+    } else {
+      hintEl.classList.add('hidden');
+      if (!isHudEditing) bombBtn.classList.add('hidden');
+      bombHoldProgress = 0;
+    }
+
+    if (isHoldingBombAction && (canPlant || canDefuse)) {
+      const requiredSec = canPlant ? 3.2 : 5.0;
+      bombHoldProgress += dt;
+      actionBox.classList.remove('hidden');
+      document.getElementById('bomb-action-label').textContent = canPlant ? '💣 C4 СУУРИЛУУЛЖ БАЙНА...' : '🔧 БОМБ DEFUSE ХИЙЖ БАЙНА...';
+      document.getElementById('bomb-progress-fill').style.width = `${Math.min(100, (bombHoldProgress / requiredSec) * 100)}%`;
+
+      if (bombHoldProgress >= requiredSec) {
+        isHoldingBombAction = false;
+        bombHoldProgress = 0;
+        actionBox.classList.add('hidden');
+        socket.emit(canPlant ? 'plantBomb' : 'defuseBomb');
+      }
+    } else {
+      actionBox.classList.add('hidden');
+    }
+
+    if (myState.weapon === 'akr' && isMouseDown && !myState.isReloading && !isHoldingBombAction && now - lastFireTime > 140) {
+      if (myState.ammo > 0) {
+        lastFireTime = now;
+        firstPersonAKR.position.z = -0.24;
+        firstPersonAKR.rotation.x = 0.09;
+        firstPersonAKR.userData.flash.visible = true;
+        socket.emit('shoot', { pitch: myState.pitch });
+        if (myState.ammo === 1 && myState.reserveAmmo > 0) setTimeout(() => startReload(), 160);
+      } else {
+        lastFireTime = now; playSound('empty');
+      }
+    } else if (now - lastFireTime > 55) {
+      firstPersonAKR.userData.flash.visible = false;
+    }
+
+    const isSilent = keys['ShiftLeft'] || keys['ShiftRight'] || myState.isSlowWalking || myState.isCrouching;
+    let speed = myState.weapon === 'knife' ? 0.165 : 0.14;
+    if (myState.isCrouching) speed *= 0.5;
+    else if (isSilent) speed *= 0.58;
+
+    let forward = -joyVec.y, right = joyVec.x;
+    if (keys['KeyW'] || keys['ArrowUp']) forward += 1;
+    if (keys['KeyS'] || keys['ArrowDown']) forward -= 1;
+    if (keys['KeyD'] || keys['ArrowRight']) right += 1;
+    if (keys['KeyA'] || keys['ArrowLeft']) right -= 1;
+
+    const isMoving = Math.hypot(forward, right) > 0.1;
+
+    if (isMoving) {
+      const len = Math.max(1, Math.hypot(forward, right));
+      forward /= len; right /= len;
+      const sin = Math.sin(myState.yaw), cos = Math.cos(myState.yaw);
+      const vx = (-sin * forward + cos * right) * speed;
+      const vz = (-cos * forward - sin * right) * speed;
+
+      if (canMoveTo(myState.x + vx, myState.z)) myState.x += vx;
+      if (canMoveTo(myState.x, myState.z + vz)) myState.z += vz;
+
+      if (!isSilent && myState.onGround && now - lastFootstepTime > 340) {
+        lastFootstepTime = now;
+        playSound('footstep', 0.85);
+        socket.emit('footstepSound', { x: myState.x, y: myState.y, z: myState.z });
+      }
+    }
+
+    if (keys['Space'] && myState.onGround) { myState.vy = 0.18; myState.onGround = false; }
+    myState.y += myState.vy;
+    if (myState.y > 0) myState.vy -= 0.01;
+    else { myState.y = 0; myState.vy = 0; myState.onGround = true; }
+
+    const eyeHeight = myState.isCrouching ? 1.0 : 1.5;
+    camera.position.set(myState.x, myState.y + eyeHeight, myState.z);
+    camera.rotation.order = 'YXZ';
+    camera.rotation.y = myState.yaw;
+    camera.rotation.x = myState.pitch;
+
+    if (myState.weapon === 'akr') {
+      const targetRotX = myState.isReloading ? -0.55 : 0;
+      const targetPosY = myState.isReloading ? -0.34 : -0.24;
+      const walkBob = isMoving && !myState.isReloading ? Math.sin(now / 90) * (isSilent ? 0.004 : 0.013) : 0;
+      firstPersonAKR.position.z += (-0.35 - firstPersonAKR.position.z) * 0.25;
+      firstPersonAKR.position.y += (targetPosY + walkBob - firstPersonAKR.position.y) * 0.2;
+      firstPersonAKR.rotation.x += (targetRotX - firstPersonAKR.rotation.x) * 0.2;
+    } else {
+      updateButterflyAnimation(now, isMoving);
+    }
+
+    socket.emit('moveUpdate', {
+      x: myState.x, y: myState.y, z: myState.z, yaw: myState.yaw, isMoving, isSilent, weapon: myState.weapon
+    });
+  }
+
+  for (const m of Object.values(remoteMeshes)) {
+    const ud = m.userData;
+    if (ud.isMoving) {
+      ud.walkPhase += 0.22;
+      ud.leftLeg.rotation.x = Math.sin(ud.walkPhase) * 0.55;
+      ud.rightLeg.rotation.x = -Math.sin(ud.walkPhase) * 0.55;
+    } else {
+      ud.leftLeg.rotation.x *= 0.8;
+      ud.rightLeg.rotation.x *= 0.8;
+    }
+  }
+
+  for (let i = tracers.length - 1; i >= 0; i--) {
+    if (now > tracers[i].expires) {
+      scene.remove(tracers[i].tracerMesh);
+      scene.remove(tracers[i].sparkMesh);
+      tracers.splice(i, 1);
+    }
+  }
+
+  renderer.render(scene, camera);
+}
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+animate();

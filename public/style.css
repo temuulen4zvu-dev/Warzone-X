@@ -3,12 +3,33 @@
   margin: 0;
   padding: 0;
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+body {
+  overflow: hidden;
+  background: #0f172a;
+  color: #f8fafc;
+}
+
+button, input {
+  touch-action: manipulation;
+  user-select: auto;
+  -webkit-user-select: auto;
+}
+
+#game-hud, #game-hud * {
   user-select: none;
   -webkit-user-select: none;
   touch-action: none;
 }
 
-body { overflow: hidden; background: #0f172a; color: #f8fafc; }
+#settings-modal input[type="range"],
+#hud-editor-bar input[type="range"],
+#settings-modal button,
+#hud-editor-bar button {
+  touch-action: auto;
+  pointer-events: auto;
+}
 
 .ui-screen {
   position: fixed; inset: 0; display: none; align-items: center; justify-content: center;
